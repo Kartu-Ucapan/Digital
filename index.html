@@ -32,7 +32,6 @@ body.viewer .panel,body.viewer header p,body.viewer #shuffle,body.viewer #copy,b
 body.viewer main{grid-template-columns:minmax(0,1fr);max-width:620px}body.viewer .view{position:static}
 #status{min-height:1.5em;color:var(--muted);font-size:13px}
 @media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}.view{position:static;order:-1}canvas{max-height:60vh}}
-#sound,#own{display:none!important}
 </style>
 </head>
 <body>
@@ -73,8 +72,6 @@ body.viewer main{grid-template-columns:minmax(0,1fr);max-width:620px}body.viewer
     <button id="copyLink" type="button">Salin tautan kartu</button>
     <button id="share" type="button" hidden>Bagikan</button>
     <button class="main-btn" id="open" type="button" hidden>Buka kartu</button>
-    <button id="sound" type="button" hidden>Suara hidup/mati</button>
-    <button id="own" type="button" hidden>Buat kartu sendiri</button>
   </div>
   <input id="linkBox" readonly aria-label="Tautan kartu" hidden>
   <div id="status" aria-live="polite"></div>
@@ -372,7 +369,7 @@ function bukaBungkus(){
   let start;
   const step=now=>{
     start??=now;wrapP=Math.min(1,(now-start)/1800);
-    if(wrapP>=1){wrapP=null;$('save').hidden=false;lock(false);if(viewer&&video)$('sound').hidden=false}
+    if(wrapP>=1){wrapP=null;$('save').hidden=false;lock(false);}
     draw();
     if(wrapP!==null)requestAnimationFrame(step);
   };
@@ -544,7 +541,6 @@ $('wa').onclick=()=>{const u=showLink();say(mediaNote());window.open('https://wa
 if(navigator.share){$('share').hidden=false;$('share').onclick=()=>navigator.share({title:$('title').value,text:invite(),url:showLink()}).catch(()=>{})}
 $('open').onclick=bukaBungkus;
 $('card').onclick=()=>{if(viewer&&video&&wrapP===null){video.muted=false;video.play()}else bukaBungkus()};
-$('sound').onclick=()=>{video.muted=!video.muted};
 $('preview').onclick=()=>{wrapP=0;draw();$('card').scrollIntoView({behavior:'smooth',block:'center'})};
 const okFile=n=>/^[\w-]+(\.[\w-]+)*\.(jpe?g|png|webp|mp4|webm)$/i.test(n);
 function loadMedia(n){
@@ -552,17 +548,16 @@ function loadMedia(n){
   const gagal=()=>say('Foto/video belum ditemukan. Coba muat ulang sebentar lagi.');
   if(/(mp4|webm)$/i.test(n)){
     const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='auto';
-    v.crossOrigin='anonymous';v.onloadeddata=()=>{v.onloadeddata=null;video=v;loop(v);if(wrapP!==0){v.muted=false;v.play().catch(()=>{v.muted=true;v.play()});if(wrapP===null)$('sound').hidden=false}};v.onerror=gagal;v.src=srcMedia(n);v.load();
+    v.crossOrigin='anonymous';v.onloadeddata=()=>{v.onloadeddata=null;video=v;loop(v);if(wrapP!==0){v.muted=false;v.play().catch(()=>{v.muted=true;v.play()})}};v.onerror=gagal;v.src=srcMedia(n);v.load();
   }else{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>{photo=i;draw()};i.onerror=gagal;i.src=srcMedia(n)}
 }
-$('own').onclick=()=>{location.href=location.pathname};
 addEventListener('hashchange',()=>location.reload());
 
 viewer=readLink();
 if(viewer){
   wrapP=0;document.body.classList.add('viewer');
   document.querySelector('header h1').textContent=$('title').value;
-  $('open').hidden=$('own').hidden=false;$('save').hidden=true;
+  $('open').hidden=false;$('save').hidden=true;
   draw();
   loadMedia($('file').value);
 }
