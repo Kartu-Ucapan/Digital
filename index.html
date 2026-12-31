@@ -32,6 +32,7 @@ body.viewer .panel,body.viewer header p,body.viewer #shuffle,body.viewer #copy,b
 body.viewer main{grid-template-columns:minmax(0,1fr);max-width:620px}body.viewer .view{position:static}
 #status{min-height:1.5em;color:var(--muted);font-size:13px}
 @media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}.view{position:static;order:-1}canvas{max-height:60vh}}
+#sound,#own{display:none!important}
 </style>
 </head>
 <body>
@@ -542,7 +543,7 @@ $('copyLink').onclick=async()=>{const u=showLink();try{await navigator.clipboard
 $('wa').onclick=()=>{const u=showLink();say(mediaNote());window.open('https://wa.me/?text='+encodeURIComponent(invite()+'\n'+u),'_blank','noopener')};
 if(navigator.share){$('share').hidden=false;$('share').onclick=()=>navigator.share({title:$('title').value,text:invite(),url:showLink()}).catch(()=>{})}
 $('open').onclick=bukaBungkus;
-$('card').onclick=bukaBungkus;
+$('card').onclick=()=>{if(viewer&&video&&wrapP===null){video.muted=false;video.play()}else bukaBungkus()};
 $('sound').onclick=()=>{video.muted=!video.muted};
 $('preview').onclick=()=>{wrapP=0;draw();$('card').scrollIntoView({behavior:'smooth',block:'center'})};
 const okFile=n=>/^[\w-]+(\.[\w-]+)*\.(jpe?g|png|webp|mp4|webm)$/i.test(n);
@@ -551,7 +552,7 @@ function loadMedia(n){
   const gagal=()=>say('Foto/video belum ditemukan. Coba muat ulang sebentar lagi.');
   if(/(mp4|webm)$/i.test(n)){
     const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='auto';
-    v.crossOrigin='anonymous';v.onloadeddata=()=>{v.onloadeddata=null;video=v;loop(v);if(wrapP!==0){v.play().catch(()=>{});if(wrapP===null)$('sound').hidden=false}};v.onerror=gagal;v.src=srcMedia(n);v.load();
+    v.crossOrigin='anonymous';v.onloadeddata=()=>{v.onloadeddata=null;video=v;loop(v);if(wrapP!==0){v.muted=false;v.play().catch(()=>{v.muted=true;v.play()});if(wrapP===null)$('sound').hidden=false}};v.onerror=gagal;v.src=srcMedia(n);v.load();
   }else{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>{photo=i;draw()};i.onerror=gagal;i.src=srcMedia(n)}
 }
 $('own').onclick=()=>{location.href=location.pathname};
