@@ -56,7 +56,7 @@ body.viewer main{grid-template-columns:minmax(0,1fr);max-width:620px}body.viewer
   <label for="wrapStyle">Model tertutup (dilihat penerima)</label>
   <select id="wrapStyle"><option value="pita">Kado berpita</option><option value="amplop">Amplop terikat</option><option value="tirai">Tirai panggung</option></select>
   <button id="preview" type="button" style="margin-top:8px">Lihat tertutup, lalu ketuk kartunya</button>
-  <label for="file">Nama file foto/video di GitHub (agar muncul di tautan)</label>
+  <label for="file">Nama file di tautan (terisi otomatis setelah terunggah)</label>
   <input id="file" maxlength="60" placeholder="contoh: video-budi.mp4" autocapitalize="off">
 </section>
 <section class="view">
@@ -80,6 +80,9 @@ body.viewer main{grid-template-columns:minmax(0,1fr);max-width:620px}body.viewer
 </section>
 </main>
 <script>
+// Isi dua baris ini dari Supabase (Project URL dan anon/publishable key)
+const SB_URL='ISI_PROJECT_URL';
+const SB_KEY='ISI_ANON_KEY';
 const $=id=>document.getElementById(id);
 const T=(a,b,c,d)=>({bg1:a,bg2:b,gold:c,text:d});
 const THEMES={
@@ -390,12 +393,36 @@ function clearMedia(){
   if(audio){audio.ctx.close();audio=null}
   video=videoUrl=photo=null;$('saveVideo').hidden=true;$('noPhoto').hidden=true;
 }
+const sbSiap=()=>SB_URL.startsWith('https://')&&!SB_KEY.startsWith('ISI_');
+const srcMedia=n=>n.startsWith('sb-')?SB_URL.replace(/\/+$/,'')+'/storage/v1/object/public/kartu/'+n:n;
+let antre=0;
+const kunciKirim=on=>['wa','copyLink','share'].forEach(i=>$(i).disabled=on);
+async function unggah(file){
+  const no=++antre;$('file').value='';$('linkBox').hidden=true;kunciKirim(false);
+  if(!file)return;
+  if(!sbSiap())return say('Supabase belum disambungkan, jadi foto/video belum ikut di tautan.');
+  const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','video/mp4':'mp4','video/webm':'webm'}[file.type];
+  if(!ext)return say('Format belum didukung. Pakai JPG, PNG, WEBP, MP4, atau WEBM.');
+  if(file.size>25*1024*1024)return say('File lebih dari 25 MB. Kecilkan dulu.');
+  const nama='sb-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+ext;
+  kunciKirim(true);say('Mengunggah... tunggu, jangan tutup halaman.');
+  try{
+    const headers={apikey:SB_KEY,'Content-Type':file.type};
+    if(SB_KEY.startsWith('eyJ'))headers.Authorization='Bearer '+SB_KEY;
+    const res=await fetch(SB_URL.replace(/\/+$/,'')+'/storage/v1/object/kartu/'+nama,{method:'POST',headers,body:file});
+    if(!res.ok)throw new Error((await res.text()).slice(0,150));
+    if(no!==antre)return;
+    $('file').value=nama;persist();say('Sudah terunggah. Silakan tekan Kirim ke WhatsApp.');
+  }catch(e){if(no!==antre)return;say('Gagal mengunggah: '+e.message)}
+  kunciKirim(false);
+}
 function loop(v){if(video!==v)return;draw();requestAnimationFrame(()=>loop(v))}
 $('photo').onchange=e=>{
   const file=e.target.files[0];if(!file)return;
   clearMedia();say('');draw();
+  unggah(file);
   const url=URL.createObjectURL(file);
-  const fail=m=>{clearMedia();URL.revokeObjectURL(url);$('photo').value='';say(m);draw()};
+  const fail=m=>{clearMedia();unggah();URL.revokeObjectURL(url);$('photo').value='';say(m);draw()};
   if(file.type.startsWith('video/')){
     const v=document.createElement('video');
     v.muted=true;v.loop=true;v.playsInline=true;v.preload='auto';videoUrl=url;
@@ -415,7 +442,7 @@ $('photo').onchange=e=>{
     img.src=url;
   }
 };
-$('noPhoto').onclick=()=>{clearMedia();$('photo').value='';say('');draw()};
+$('noPhoto').onclick=()=>{clearMedia();unggah();$('photo').value='';say('');draw()};
 
 function lock(on){
   recording=on;document.querySelector('.panel').inert=on;
@@ -508,7 +535,7 @@ function readLink(){
   $('file').value=p.get('media')||'';
   return true;
 }
-const mediaNote=()=>{const n=$('file').value.trim();return n?(okFile(n)?' Pastikan '+n+' sudah diunggah ke GitHub.':' Nama file tidak boleh berspasi, dan harus jpg, png, webp, mp4, atau webm.'):photo||video?' Foto/video belum ikut: isi kolom nama file di GitHub.':''};
+const mediaNote=()=>{const n=$('file').value.trim();return n?(n.startsWith('sb-')?'':okFile(n)?' Pastikan '+n+' sudah diunggah ke GitHub.':' Nama file tidak boleh berspasi, dan harus jpg, png, webp, mp4, atau webm.'):photo||video?' Foto/video belum ikut: isi kolom nama file di GitHub.':''};
 function showLink(){const u=cardLink();$('linkBox').value=u;$('linkBox').hidden=false;return u}
 const invite=()=>($('to').value?$('to').value+', ada':'Ada')+' kartu '+$('title').value+' untukmu:';
 $('copyLink').onclick=async()=>{const u=showLink();try{await navigator.clipboard.writeText(u);say('Tautan disalin.'+mediaNote())}catch(e){$('linkBox').select();say('Salin tautan dari kotak di atas.'+mediaNote())}};
@@ -524,8 +551,8 @@ function loadMedia(n){
   const gagal=()=>say('Foto/video belum ditemukan. Coba muat ulang sebentar lagi.');
   if(/(mp4|webm)$/i.test(n)){
     const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='auto';
-    v.onloadeddata=()=>{v.onloadeddata=null;video=v;loop(v)};v.onerror=gagal;v.src=n;v.load();
-  }else{const i=new Image();i.onload=()=>{photo=i;draw()};i.onerror=gagal;i.src=n}
+    v.crossOrigin='anonymous';v.onloadeddata=()=>{v.onloadeddata=null;video=v;loop(v);if(wrapP!==0){v.play().catch(()=>{});if(wrapP===null)$('sound').hidden=false}};v.onerror=gagal;v.src=srcMedia(n);v.load();
+  }else{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>{photo=i;draw()};i.onerror=gagal;i.src=srcMedia(n)}
 }
 $('own').onclick=()=>{location.href=location.pathname};
 addEventListener('hashchange',()=>location.reload());
