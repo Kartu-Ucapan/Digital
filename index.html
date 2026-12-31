@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pembuat Kartu Ucapan</title>
+<meta name="claude:search" content="Aplikasi pembuat kartu ucapan berbahasa Indonesia untuk Tahun Baru, Hari Raya, dan Ulang Tahun. Pengguna mengisi nama dan pesan, memilih warna, ukuran, dan foto, lalu mengunduh kartu sebagai gambar PNG.">
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Playfair+Display:wght@700&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f2ee;--panel:#fff;--ink:#1d1b26;--muted:#66636f;--line:#d9d5cd;--accent:#6d3bd1}
+@media(prefers-color-scheme:dark){:root{--bg:#141319;--panel:#1f1d27;--ink:#f1eff6;--muted:#a5a1b0;--line:#393646;--accent:#a887f5}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Poppins,system-ui,sans-serif}
+header{padding:20px 16px 4px;max-width:1060px;margin:auto}h1{margin:0;font-size:24px}header p{margin:2px 0;color:var(--muted)}
+main{max-width:1060px;margin:auto;padding:12px 16px 32px;display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:20px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.view{position:sticky;top:12px;text-align:center}
+canvas{max-width:100%;max-height:78vh;border-radius:12px;box-shadow:0 8px 30px #0003}
+label,.lbl{display:block;font-weight:600;font-size:13px;margin:12px 0 4px}
+input,select,textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+textarea{resize:vertical}
+button{font:inherit;font-weight:600;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;padding:8px 12px;cursor:pointer}
+button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>button{flex:1}
+.sw{flex:0 0 38px!important;height:38px;border-radius:50%;padding:0}.sw[aria-pressed=true]{outline:3px solid var(--accent);outline-offset:2px}
+.main-btn{background:var(--accent);color:#fff;border-color:var(--accent)}
+.actions{margin-top:14px;justify-content:center}.actions button{flex:0 0 auto}
+#status{min-height:1.5em;color:var(--muted);font-size:13px}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}.view{position:static;order:-1}canvas{max-height:60vh}}
+</style>
+</head>
+<body>
+<header><h1>Pembuat Kartu Ucapan</h1><p>Pilih jenis ucapan, tulis pesan, lalu unduh kartunya.</p></header>
+<main>
+<section class="panel">
+  <span class="lbl">Jenis ucapan</span>
+  <div class="row" id="cats"></div>
+  <div id="rayaBox"><label for="raya">Hari raya</label><select id="raya"></select></div>
+  <label for="title">Judul</label><input id="title" maxlength="40">
+  <label for="sub">Subjudul (tahun / usia)</label><input id="sub" maxlength="40">
+  <label for="to">Untuk</label><input id="to" maxlength="40" placeholder="Nama penerima">
+  <label for="preset">Contoh pesan</label><select id="preset"></select>
+  <label for="msg">Pesan</label><textarea id="msg" rows="4" maxlength="280"></textarea>
+  <label for="from">Dari</label><input id="from" maxlength="40" placeholder="Nama pengirim">
+  <span class="lbl">Warna</span><div class="row" id="themes"></div>
+  <label for="size">Ukuran</label>
+  <select id="size"><option value="1350">Potret 4:5 (feed)</option><option value="1080">Persegi 1:1</option><option value="1920">Story 9:16 (status WA)</option></select>
+  <label for="photo">Foto (opsional)</label><input id="photo" type="file" accept="image/*">
+  <button id="noPhoto" type="button" style="margin-top:8px" hidden>Hapus foto</button>
+</section>
+<section class="view">
+  <canvas id="card" width="1080" height="1350" role="img" aria-label="Pratinjau kartu ucapan"></canvas>
+  <div class="row actions">
+    <button class="main-btn" id="save" type="button">Unduh PNG</button>
+    <button id="shuffle" type="button">Acak hiasan</button>
+    <button id="copy" type="button">Salin teks</button>
+  </div>
+  <div id="status" aria-live="polite"></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const T=(a,b,c,d)=>({bg1:a,bg2:b,gold:c,text:d});
+const THEMES={
+ malam:T('#0b1033','#2b1b5e','#ffd166','#ffffff'),
+ zamrud:T('#063b2f','#0f6b4f','#f4cf6a','#fffdf2'),
+ marun:T('#4a0d17','#9b1c31','#ffd27a','#fff7ec'),
+ laut:T('#062a45','#0d6e8c','#ffe08a','#f4fdff'),
+ ceria:T('#ffd9e8','#c9e4ff','#d6336c','#33204a'),
+ krem:T('#fdf6e3','#f1dfb8','#9a6b12','#3b2f1c')};
+const RAYA={
+ fitri:['Selamat Idul Fitri','1 Syawal 1448 H','zamrud',['Taqabbalallahu minna wa minkum. Mohon maaf lahir dan batin.','Di hari yang fitri ini, mari saling memaafkan dan mempererat silaturahmi.']],
+ adha:['Selamat Idul Adha','10 Zulhijah 1448 H','zamrud',['Semoga semangat berkurban menguatkan keikhlasan dan kepedulian kita.','Semoga ibadah dan kurban kita diterima Allah SWT. Aamiin.']],
+ natal:['Selamat Hari Natal','25 Desember 2027','marun',['Semoga damai dan sukacita Natal menyertai Anda dan keluarga.','Selamat merayakan Natal, penuh kasih dan kehangatan.']],
+ imlek:['Selamat Tahun Baru Imlek','2578 Kongzili','marun',['Gong Xi Fa Cai. Semoga sehat, bahagia, dan rezeki berlimpah.','Semoga tahun yang baru membawa keberuntungan dan kedamaian.']],
+ nyepi:['Selamat Hari Raya Nyepi','Tahun Baru Saka 1949','laut',['Semoga keheningan Nyepi membawa kedamaian lahir dan batin.','Rahajeng Nyanggra Rahina Nyepi. Semoga kita semua rahayu.']],
+ waisak:['Selamat Hari Raya Waisak','2571 BE','krem',['Semoga semua makhluk hidup berbahagia.','Semoga cahaya Dharma menerangi hati kita semua.']]};
+const CATS={
+ baru:{name:'Tahun Baru',title:'Selamat Tahun Baru',sub:'2027',theme:'malam',msgs:['Semoga tahun yang baru membawa kebahagiaan, kesehatan, dan keberhasilan.','Lembaran baru, harapan baru. Semoga semua impianmu terwujud.','Terima kasih atas kebersamaan setahun ini. Mari melangkah lebih baik lagi.']},
+ raya:{name:'Hari Raya'},
+ ultah:{name:'Ulang Tahun',title:'Selamat Ulang Tahun',sub:'Semoga panjang umur',theme:'ceria',msgs:['Semoga sehat selalu, bahagia, dan segala cita-citamu tercapai.','Barakallah fii umrik. Semoga usiamu penuh berkah.','Selamat bertambah usia! Teruslah bersinar dan menginspirasi.']}};
+
+let S={cat:'baru',raya:'fitri',theme:'malam',seed:7},photo=null;
+const fields=['title','sub','to','msg','from','size'];
+const data=()=>S.cat==='raya'?(([title,sub,theme,msgs])=>({title,sub,theme,msgs}))(RAYA[S.raya]):CATS[S.cat];
+
+function applyCategory(){
+  const d=data();S.theme=d.theme;
+  $('title').value=d.title;$('sub').value=d.sub;$('msg').value=d.msgs[0];
+  syncUI();draw();
+}
+function syncUI(){
+  $('rayaBox').hidden=S.cat!=='raya';
+  $('preset').replaceChildren(...data().msgs.map(m=>new Option(m,m)));
+  $('preset').value=$('msg').value;
+  document.querySelectorAll('[data-cat]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cat===S.cat));
+  document.querySelectorAll('[data-theme]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.theme===S.theme));
+}
+
+const cv=$('card'),g=cv.getContext('2d');
+function rng(s){return()=>(s=(s*16807)%2147483647)/2147483647}
+function circle(x,y,r,c){g.beginPath();g.arc(x,y,r,0,7);g.fillStyle=c;g.fill()}
+function line(x1,y1,x2,y2,c,w){g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.strokeStyle=c;g.lineWidth=w;g.lineCap='round';g.stroke()}
+function star(x,y,r,c,n=5){g.beginPath();for(let i=0;i<n*2;i++){const a=i*Math.PI/n-Math.PI/2,q=i%2?r*.42:r;g.lineTo(x+Math.cos(a)*q,y+Math.sin(a)*q)}g.closePath();g.fillStyle=c;g.fill()}
+function firework(x,y,r,c){for(let i=0;i<18;i++){const a=i*Math.PI/9,p=k=>[x+Math.cos(a)*r*k,y+Math.sin(a)*r*k];line(...p(.35),...p(.85),c,4);circle(...p(1),5,c)}}
+function lantern(x,len,c,glow){line(x,0,x,len,c,3);g.fillStyle=c;g.fillRect(x-20,len,40,12);g.beginPath();g.ellipse(x,len+55,40,45,0,0,7);g.fill();circle(x,len+55,18,glow);g.fillRect(x-20,len+98,40,12);line(x,len+110,x,len+145,c,4)}
+function ketupat(x,len,c){line(x,0,x,len,c,3);g.save();g.translate(x,len+55);g.rotate(Math.PI/4);g.fillStyle='#7cb342';g.fillRect(-40,-40,80,80);for(let i=-20;i<=20;i+=20){line(i,-40,i,40,c,5);line(-40,i,40,i,c,5)}g.restore();line(x-8,len+110,x-22,len+160,c,4);line(x+8,len+110,x+22,len+160,c,4)}
+function crescent(x,y,r,c,bg){circle(x,y,r,c);circle(x+r*.42,y-r*.22,r*.85,bg);star(x+r*.55,y-r*.1,r*.3,c)}
+function balloon(x,y,c){g.beginPath();g.moveTo(x,y+70);g.quadraticCurveTo(x+30,y+130,x-5,y+200);g.strokeStyle='#777';g.lineWidth=2;g.stroke();g.beginPath();g.ellipse(x,y,56,70,0,0,7);g.fillStyle=c;g.fill();circle(x-20,y-25,12,'#fff7')}
+function cake(x,y,t){
+  g.fillStyle='#8d5a3b';g.fillRect(x-95,y-55,190,75);g.fillStyle='#f78fb3';g.fillRect(x-70,y-110,140,55);
+  for(let i=-80;i<=80;i+=32)circle(x+i,y-53,17,'#fff3e0');
+  for(let i=-55;i<=55;i+=22)circle(x+i,y-108,13,'#fff3e0');
+  for(const i of[-35,0,35]){g.fillStyle=t.gold;g.fillRect(x+i-5,y-160,10,45);circle(x+i,y-172,10,'#ff9f1c')}
+  line(x-125,y+22,x+125,y+22,t.gold,8)
+}
+
+function decorate(t,W,H){
+  const r=rng(S.seed*999+1),c=S.cat,h=S.raya;
+  for(let i=0;i<90;i++){
+    const x=r()*W,y=r()*H;
+    g.globalAlpha=.15+r()*.35;
+    if(c==='ultah'){g.save();g.translate(x,y);g.rotate(r()*6);g.fillStyle=['#ff5d8f','#4cc9f0','#ffb703','#8ac926'][i%4];g.fillRect(-7,-4,14,8);g.restore()}
+    else if(c==='raya'&&h==='natal')circle(x,y,2+r()*6,'#fff');
+    else star(x,y,3+r()*8,t.gold,4);
+  }
+  g.globalAlpha=1;
+  if(c==='baru'){
+    const cols=[t.gold,'#ff6b9d','#5ee7ff'];
+    [[190,210,130],[880,170,110],[960,H-130,65],[120,H-135,70]].forEach(([x,y,s],i)=>firework(x+r()*50-25,y+r()*50-25,s,cols[(i+S.seed)%3]));
+  }else if(c==='ultah'){
+    balloon(110,140,'#ff5d8f');balloon(215,95,'#ffb703');balloon(970,140,'#4cc9f0');balloon(865,95,'#8ac926');
+  }else if(h==='fitri'||h==='adha'){
+    ketupat(110,90,t.gold);ketupat(230,30,t.gold);lantern(850,30,t.gold,'#fff3b0');lantern(970,100,t.gold,'#fff3b0');
+  }else if(h==='imlek'){
+    [[110,100],[230,30],[850,30],[970,100]].forEach(([x,l])=>lantern(x,l,'#e63946',t.gold));
+  }else if(h==='natal'){
+    [[110,120],[230,60],[850,60],[970,120]].forEach(([x,l],i)=>{line(x,0,x,l,t.gold,3);circle(x,l+40,42,i%2?'#2a9d5f':t.gold);circle(x-14,l+26,9,'#fff8')});
+  }else{
+    for(const x of[150,930]){for(let i=0;i<8;i++){g.save();g.translate(x,170);g.rotate(i*Math.PI/4);g.beginPath();g.ellipse(0,-48,22,46,0,0,7);g.globalAlpha=.75;g.fillStyle=t.gold;g.fill();g.restore()}circle(x,170,24,t.text)}
+  }
+}
+
+function wrap(text,max){
+  const out=[];
+  for(const para of text.split('\n')){
+    let l='';
+    for(const w of para.split(' ')){
+      const n=l?l+' '+w:w;
+      if(g.measureText(n).width<=max){l=n;continue}
+      if(l)out.push(l);
+      l='';
+      for(const ch of w){if(g.measureText(l+ch).width>max){out.push(l);l=''}l+=ch}
+    }
+    out.push(l);
+  }
+  return out;
+}
+function fit(text,font,size,max,maxLines){
+  let lines;
+  do{g.font=font.replace('#',size+'px');lines=wrap(text,max);if(lines.length<=maxLines)break;size-=2}while(size>18);
+  return{lines,size,font:g.font};
+}
+
+function draw(){
+  const W=1080,H=+$('size').value,t=THEMES[S.theme];
+  cv.height=H;
+  const bg=g.createLinearGradient(0,0,W,H);bg.addColorStop(0,t.bg1);bg.addColorStop(1,t.bg2);
+  g.fillStyle=bg;g.fillRect(0,0,W,H);
+  decorate(t,W,H);
+  g.strokeStyle=t.gold;g.lineWidth=5;g.strokeRect(30,30,W-60,H-60);g.lineWidth=2;g.strokeRect(46,46,W-92,H-92);
+  g.textAlign='center';g.textBaseline='middle';
+
+  // Kumpulkan blok isi, lalu letakkan di tengah area bebas hiasan
+  const blocks=[],gap=h=>blocks.push({h,d(){}});
+  const text=(str,font,size,color,max,n,lh=1.3)=>{
+    if(!str.trim())return;
+    const f=fit(str.trim(),font,size,max,n),step=f.size*lh;
+    blocks.push({h:step*f.lines.length,d(y){g.font=f.font;g.fillStyle=color;f.lines.forEach((l,i)=>g.fillText(l,W/2,y+step*(i+.5)))}});
+  };
+  const art=(h,d)=>blocks.push({h,d});
+  if(photo){
+    const R=H<1200?100:H>1600?220:150;
+    art(R*2+30,y=>{
+      const cy=y+R,s=Math.min(photo.width,photo.height);
+      g.save();g.beginPath();g.arc(W/2,cy,R,0,7);g.clip();
+      g.drawImage(photo,(photo.width-s)/2,(photo.height-s)/2,s,s,W/2-R,cy-R,R*2,R*2);
+      g.restore();g.beginPath();g.arc(W/2,cy,R+6,0,7);g.strokeStyle=t.gold;g.lineWidth=10;g.stroke();
+    });
+  }else if(S.cat==='ultah')art(215,y=>cake(W/2,y+185,t));
+  else if(S.cat==='raya'&&(S.raya==='fitri'||S.raya==='adha'))art(190,y=>crescent(W/2,y+85,80,t.gold,t.bg1));
+  else if(S.cat==='raya'&&S.raya==='natal')art(220,y=>{[[60,75],[105,105],[155,135]].forEach(([b,w])=>{g.beginPath();g.moveTo(W/2,y+b-75);g.lineTo(W/2-w,y+b+30);g.lineTo(W/2+w,y+b+30);g.fillStyle='#2a9d5f';g.fill()});g.fillStyle='#8d5a3b';g.fillRect(W/2-20,y+185,40,30);star(W/2,y-2,28,t.gold)});
+
+  text($('title').value,'# "Great Vibes", cursive',128,t.gold,880,2,1.1);
+  text($('sub').value,'700 # "Playfair Display", serif',54,t.text,860,2);
+  gap(30);
+  if($('to').value.trim())text('Untuk: '+$('to').value,'600 # Poppins, sans-serif',38,t.gold,820,2);
+  gap(10);
+  text($('msg').value,'400 # Poppins, sans-serif',40,t.text,820,H<1200?4:7,1.5);
+  if($('from').value.trim()){gap(30);text('Salam hangat,','400 # Poppins, sans-serif',30,t.text,800,1);text($('from').value,'# "Great Vibes", cursive',68,t.gold,800,1,1.2)}
+
+  const total=blocks.reduce((a,b)=>a+b.h,0),top=H<1200?70:270,bottom=H<1200?60:110,room=H-top-bottom;
+  const k=Math.min(1,room/total);
+  let y=top+Math.max(0,(room-total)/2);
+  g.save();g.translate(W/2*(1-k),y*(1-k));g.scale(k,k);
+  for(const b of blocks){b.d(y);y+=b.h}
+  g.restore();
+  persist();
+}
+function persist(){try{localStorage.setItem('kartu',JSON.stringify({S,v:Object.fromEntries(fields.map(f=>[f,$(f).value]))}))}catch(e){}}
+
+for(const[k,c]of Object.entries(CATS)){const b=document.createElement('button');b.type='button';b.textContent=c.name;b.dataset.cat=k;b.onclick=()=>{S.cat=k;applyCategory()};$('cats').append(b)}
+for(const[k,v]of Object.entries(RAYA))$('raya').add(new Option(v[0].replace('Selamat ',''),k));
+for(const[k,t]of Object.entries(THEMES)){const b=document.createElement('button');b.type='button';b.className='sw';b.dataset.theme=k;b.title=k;b.setAttribute('aria-label','Warna '+k);b.style.background=`linear-gradient(135deg,${t.bg1} 50%,${t.gold} 50%)`;b.onclick=()=>{S.theme=k;syncUI();draw()};$('themes').append(b)}
+$('raya').onchange=e=>{S.raya=e.target.value;applyCategory()};
+$('preset').onchange=e=>{$('msg').value=e.target.value;draw()};
+fields.forEach(f=>$(f).addEventListener('input',draw));
+$('photo').onchange=e=>{
+  const file=e.target.files[0];if(!file)return;
+  const img=new Image(),url=URL.createObjectURL(file);
+  img.onload=()=>{photo=img;$('noPhoto').hidden=false;URL.revokeObjectURL(url);draw()};
+  img.onerror=()=>{$('status').textContent='Foto tidak bisa dibaca. Coba file JPG atau PNG.';URL.revokeObjectURL(url)};
+  img.src=url;
+};
+$('noPhoto').onclick=()=>{photo=null;$('photo').value='';$('noPhoto').hidden=true;draw()};
+$('shuffle').onclick=()=>{S.seed=(S.seed%500)+1;draw()};
+$('copy').onclick=async()=>{
+  const txt=[$('title').value+' '+$('sub').value,$('to').value&&'Untuk: '+$('to').value,$('msg').value,$('from').value&&'Salam hangat, '+$('from').value].filter(Boolean).join('\n\n');
+  try{await navigator.clipboard.writeText(txt);$('status').textContent='Teks ucapan disalin.'}catch(e){$('status').textContent='Teks tidak bisa disalin di perangkat ini.'}
+};
+const dl=window.claude?.use?window.claude.use('downloads'):null;
+$('save').onclick=()=>{
+  cv.toBlob(async blob=>{
+    const filename='kartu-'+S.cat+'.png';
+    try{
+      if(dl){
+        const d=await dl;
+        if(!d){$('status').textContent='Unduhan tidak tersedia di tampilan ini. Tekan lama atau klik kanan pada kartu untuk menyimpan.';return}
+        await d.save({filename,data:blob});
+      }else{
+        const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+      }
+      $('status').textContent='Kartu siap disimpan.';
+    }catch(e){$('status').textContent='Unduhan dibatalkan atau gagal.'}
+  },'image/png');
+};
+
+let saved;try{saved=JSON.parse(localStorage.getItem('kartu'))}catch(e){}
+if(saved&&CATS[saved.S?.cat]){S=saved.S;$('raya').value=S.raya;fields.forEach(f=>$(f).value=saved.v[f]??'');syncUI();draw()}else applyCategory();
+document.fonts&&Promise.all(['100px "Great Vibes"','700 50px "Playfair Display"','400 40px Poppins','600 40px Poppins'].map(f=>document.fonts.load(f))).then(draw,()=>{});
+</script>
+</body>
+</html>
