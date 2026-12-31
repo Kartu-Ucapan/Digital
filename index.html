@@ -53,6 +53,11 @@ body.viewer main{grid-template-columns:minmax(0,1fr);max-width:620px}body.viewer
   <select id="size"><option value="1350">Potret 4:5 (feed)</option><option value="1080">Persegi 1:1</option><option value="1920">Story 9:16 (status WA)</option></select>
   <label for="photo">Foto atau video (opsional, video maks. 60 detik)</label><input id="photo" type="file" accept="image/*,video/*">
   <button id="noPhoto" type="button" style="margin-top:8px" hidden>Hapus foto/video</button>
+  <label for="wrapStyle">Model tertutup (dilihat penerima)</label>
+  <select id="wrapStyle"><option value="pita">Kado berpita</option><option value="amplop">Amplop terikat</option><option value="tirai">Tirai panggung</option></select>
+  <button id="preview" type="button" style="margin-top:8px">Lihat tertutup, lalu ketuk kartunya</button>
+  <label for="file">Nama file foto/video di GitHub (agar muncul di tautan)</label>
+  <input id="file" maxlength="60" placeholder="contoh: video-budi.mp4" autocapitalize="off">
 </section>
 <section class="view">
   <canvas id="card" width="1080" height="1350" role="img" aria-label="Pratinjau kartu ucapan"></canvas>
@@ -67,6 +72,7 @@ body.viewer main{grid-template-columns:minmax(0,1fr);max-width:620px}body.viewer
     <button id="copyLink" type="button">Salin tautan kartu</button>
     <button id="share" type="button" hidden>Bagikan</button>
     <button class="main-btn" id="open" type="button" hidden>Buka kartu</button>
+    <button id="sound" type="button" hidden>Suara hidup/mati</button>
     <button id="own" type="button" hidden>Buat kartu sendiri</button>
   </div>
   <input id="linkBox" readonly aria-label="Tautan kartu" hidden>
@@ -105,9 +111,9 @@ const COVERS={
  nyepi:['Teratai','Malam Hening','Fajar'],
  waisak:['Teratai','Lentera','Cahaya']};
 const key=()=>S.cat==='raya'?S.raya:S.cat;
-let closed=false,viewer=false;
+let closed=false,viewer=false,wrapP=null;
 let S={cover:0,cat:'baru',raya:'fitri',theme:'malam',seed:7},photo=null,video=null,videoUrl=null,audio=null,recording=false;
-const fields=['title','sub','to','msg','from','size'];
+const fields=['title','sub','to','msg','from','size','wrapStyle','file'];
 const data=()=>S.cat==='raya'?(([title,sub,theme,msgs])=>({title,sub,theme,msgs}))(RAYA[S.raya]):CATS[S.cat];
 
 function applyCategory(){
@@ -276,21 +282,14 @@ function draw(){
     blocks.push({h:step*f.lines.length,d(y){g.font=f.font;g.fillStyle=color;f.lines.forEach((l,i)=>g.fillText(l,W/2,y+step*(i+.5)))}});
   };
   const art=(h,d)=>blocks.push({h,d});
-  if(video&&video.videoWidth&&!closed){
-    const maxH=H<1200?360:H>1600?820:500,r=video.videoWidth/video.videoHeight;
+  const m=video&&video.videoWidth?video:photo;
+  if(m&&!closed){
+    const maxH=H<1200?420:H>1600?1000:640,r=(m.videoWidth||m.width)/(m.videoHeight||m.height);
     const w=Math.min(800,maxH*r),h=w/r;
     art(h+40,y=>{
       const x=(W-w)/2;
-      g.save();g.beginPath();g.roundRect(x,y+10,w,h,28);g.clip();g.drawImage(video,x,y+10,w,h);g.restore();
+      g.save();g.beginPath();g.roundRect(x,y+10,w,h,28);g.clip();g.drawImage(m,x,y+10,w,h);g.restore();
       g.beginPath();g.roundRect(x,y+10,w,h,28);g.strokeStyle=t.gold;g.lineWidth=8;g.stroke();
-    });
-  }else if(photo&&!closed){
-    const R=H<1200?100:H>1600?220:150;
-    art(R*2+30,y=>{
-      const cy=y+R,s=Math.min(photo.width,photo.height);
-      g.save();g.beginPath();g.arc(W/2,cy,R,0,7);g.clip();
-      g.drawImage(photo,(photo.width-s)/2,(photo.height-s)/2,s,s,W/2-R,cy-R,R*2,R*2);
-      g.restore();g.beginPath();g.arc(W/2,cy,R+6,0,7);g.strokeStyle=t.gold;g.lineWidth=10;g.stroke();
     });
   }else if(S.cover)art(...hero(t));
   else if(S.cat==='ultah')art(215,y=>cake(W/2,y+185,t));
@@ -314,7 +313,66 @@ function draw(){
   g.save();g.translate(W/2*(1-k),y*(1-k));g.scale(k,k);
   for(const b of blocks){b.d(y);y+=b.h}
   g.restore();
+  if(wrapP!==null&&!thumbing)bungkus(t,W,H,wrapP);
   if(!video)persist();
+}
+// Bungkus penutup. p=0 tertutup rapat, p=1 terbuka
+function bungkus(t,W,H,p){
+  const st=$('wrapStyle').value,a=Math.min(1,p/.4),b=Math.max(0,(p-.4)/.6),e=b*b*(3-2*b),cx=W/2,cy=H*.46;
+  const pg=(x1,x2)=>{const q=g.createLinearGradient(x1,0,x2,H);q.addColorStop(0,t.bg2);q.addColorStop(1,t.bg1);return q};
+  g.save();
+  if(st==='amplop'){
+    const flap=(pts,dx,dy,fill)=>{g.save();g.translate(dx*e,dy*e);poly(pts,fill);g.strokeStyle=t.gold;g.lineWidth=5;g.stroke();g.restore()};
+    flap([[0,0],[cx,cy],[0,H]],-W,0,t.bg2);flap([[W,0],[cx,cy],[W,H]],W,0,t.bg2);
+    flap([[0,H],[cx,cy-40],[W,H]],0,H,t.bg1);flap([[0,0],[W,0],[cx,cy+40]],0,-H,pg(0,W));
+  }else{
+    for(const d of[-1,1]){
+      g.save();g.translate(d*e*(cx+60),0);const x=d<0?0:cx;
+      g.fillStyle=pg(x,x+cx);g.fillRect(x,0,cx,H);
+      if(st==='tirai'){for(let i=0;i<6;i++){g.fillStyle=i%2?'#0003':'#fff1';g.fillRect(x+i*90,0,45,H)}}
+      else for(let y=50;y<H;y+=90)for(let i=45;i<cx;i+=90)star(x+i,y+(i%180>90?45:0),9,t.gold,4);
+      line(cx,0,cx,H,t.gold,8);g.restore();
+    }
+  }
+  // ikatan: lepas lebih dulu, baru bungkus terbuka
+  g.globalAlpha=1-a;
+  const off=a*260,rib=t.gold;
+  g.fillStyle=rib;
+  if(st==='pita'){g.fillRect(cx-38,-off*3,76,H);g.fillRect(off*5,cy-38,W,76)}
+  else if(st==='amplop'){line(0,cy+off,W,cy+off,rib,12);line(cx+off,0,cx+off,H,rib,12)}
+  else g.fillRect(0,cy-25+off,W,50);
+  g.save();g.translate(cx,cy+off);g.scale(1+a*.4,1+a*.4);
+  if(st==='amplop'){circle(0,0,92,rib);circle(0,0,74,t.bg1);star(0,0,46,rib)}
+  else{
+    for(const d of[-1,1]){
+      poly([[0,0],[d*70,190],[d*105,155],[d*150,170],[d*25,-5]],rib);
+      g.save();g.rotate(d*.3);g.beginPath();g.ellipse(d*105,-15,112,62,0,0,7);g.fillStyle=rib;g.fill();g.beginPath();g.ellipse(d*112,-15,62,26,0,0,7);g.fillStyle='#0004';g.fill();g.restore();
+    }
+    circle(0,0,48,rib);circle(0,0,30,'#fff5');
+  }
+  g.restore();
+  // label
+  g.globalAlpha=Math.max(0,1-p*2.5);
+  const h=H*.23,y=H-h-90;
+  g.beginPath();g.roundRect(110,y,W-220,h,30);g.fillStyle=t.bg1;g.fill();g.strokeStyle=rib;g.lineWidth=5;g.stroke();
+  const put=(str,font,size,c,yy)=>{const f=fit(str,font,size,W-300,1);g.font=f.font;g.fillStyle=c;g.fillText(f.lines[0],cx,y+h*yy)};
+  put($('title').value||' ','# "Great Vibes", cursive',80,rib,.27);
+  put($('to').value?'Untuk: '+$('to').value:'Ada kiriman untukmu','600 # Poppins, sans-serif',38,t.text,.55);
+  put('Ketuk untuk membuka','400 # Poppins, sans-serif',30,t.text,.8);
+  g.restore();
+}
+function bukaBungkus(){
+  if(wrapP!==0)return;
+  if(video){video.currentTime=0;if(viewer)video.muted=false;video.play().catch(()=>{video.muted=true;video.play()})}
+  $('open').hidden=true;
+  let start;
+  const step=now=>{
+    start??=now;wrapP=Math.min(1,(now-start)/1800);
+    if(wrapP>=1){wrapP=null;$('save').hidden=false;lock(false);if(viewer&&video)$('sound').hidden=false}
+    draw();
+    if(wrapP!==null)requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 function persist(){if(viewer||thumbing)return;try{localStorage.setItem('kartu',JSON.stringify({S,v:Object.fromEntries(fields.map(f=>[f,$(f).value]))}))}catch(e){}}
 
@@ -368,7 +426,7 @@ async function record(){
   if(!v||recording)return;
   const type=['video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m));
   if(!type||!cv.captureStream)return say('Browser ini belum bisa membuat video. Coba Chrome versi terbaru.');
-  lock(true);say('Menyiapkan video...');
+  wrapP=null;lock(true);say('Menyiapkan video...');
   let stream,timer;
   try{
     if(!audio){
@@ -432,6 +490,8 @@ function cardLink(){
   if(S.theme!==d.theme)p.set('warna',S.theme);
   if($('size').value!=='1350')p.set('ukuran',$('size').value);
   if(S.seed!==7)p.set('hias',S.seed);
+  if($('wrapStyle').value!=='pita')p.set('tutup',$('wrapStyle').value);
+  if(okFile($('file').value.trim()))p.set('media',$('file').value.trim());
   return SITE+'#'+p;
 }
 function readLink(){
@@ -444,27 +504,42 @@ function readLink(){
   S.theme=Object.hasOwn(THEMES,p.get('warna'))?p.get('warna'):d.theme;
   $('size').value=['1080','1920'].includes(p.get('ukuran'))?p.get('ukuran'):'1350';
   S.seed=Math.min(500,Math.max(1,parseInt(p.get('hias'))||7));
+  $('wrapStyle').value=['amplop','tirai'].includes(p.get('tutup'))?p.get('tutup'):'pita';
+  $('file').value=p.get('media')||'';
   return true;
 }
-const mediaNote=()=>photo||video?' Foto/video tidak ikut di tautan, kirim file unduhannya terpisah.':'';
+const mediaNote=()=>{const n=$('file').value.trim();return n?(okFile(n)?' Pastikan '+n+' sudah diunggah ke GitHub.':' Nama file tidak boleh berspasi, dan harus jpg, png, webp, mp4, atau webm.'):photo||video?' Foto/video belum ikut: isi kolom nama file di GitHub.':''};
 function showLink(){const u=cardLink();$('linkBox').value=u;$('linkBox').hidden=false;return u}
 const invite=()=>($('to').value?$('to').value+', ada':'Ada')+' kartu '+$('title').value+' untukmu:';
 $('copyLink').onclick=async()=>{const u=showLink();try{await navigator.clipboard.writeText(u);say('Tautan disalin.'+mediaNote())}catch(e){$('linkBox').select();say('Salin tautan dari kotak di atas.'+mediaNote())}};
 $('wa').onclick=()=>{const u=showLink();say(mediaNote());window.open('https://wa.me/?text='+encodeURIComponent(invite()+'\n'+u),'_blank','noopener')};
 if(navigator.share){$('share').hidden=false;$('share').onclick=()=>navigator.share({title:$('title').value,text:invite(),url:showLink()}).catch(()=>{})}
-$('open').onclick=()=>{closed=false;$('open').hidden=true;$('save').hidden=false;draw()};
+$('open').onclick=bukaBungkus;
+$('card').onclick=bukaBungkus;
+$('sound').onclick=()=>{video.muted=!video.muted};
+$('preview').onclick=()=>{wrapP=0;draw();$('card').scrollIntoView({behavior:'smooth',block:'center'})};
+const okFile=n=>/^[\w-]+(\.[\w-]+)*\.(jpe?g|png|webp|mp4|webm)$/i.test(n);
+function loadMedia(n){
+  if(!okFile(n))return;
+  const gagal=()=>say('Foto/video belum ditemukan. Coba muat ulang sebentar lagi.');
+  if(/(mp4|webm)$/i.test(n)){
+    const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='auto';
+    v.onloadeddata=()=>{v.onloadeddata=null;video=v;loop(v)};v.onerror=gagal;v.src=n;v.load();
+  }else{const i=new Image();i.onload=()=>{photo=i;draw()};i.onerror=gagal;i.src=n}
+}
 $('own').onclick=()=>{location.href=location.pathname};
 addEventListener('hashchange',()=>location.reload());
 
 viewer=readLink();
 if(viewer){
-  closed=true;document.body.classList.add('viewer');
+  wrapP=0;document.body.classList.add('viewer');
   document.querySelector('header h1').textContent=$('title').value;
   $('open').hidden=$('own').hidden=false;$('save').hidden=true;
   draw();
+  loadMedia($('file').value);
 }
 let saved;try{saved=JSON.parse(localStorage.getItem('kartu'))}catch(e){}
-if(viewer){}else if(saved&&CATS[saved.S?.cat]){S={cover:0,...saved.S};$('raya').value=S.raya;fields.forEach(f=>$(f).value=saved.v[f]??'');syncUI();draw()}else applyCategory();
+if(viewer){}else if(saved&&CATS[saved.S?.cat]){S={cover:0,...saved.S};$('raya').value=S.raya;fields.forEach(f=>$(f).value=saved.v[f]??(f==='wrapStyle'?'pita':''));syncUI();draw()}else applyCategory();
 document.fonts&&Promise.all(['100px "Great Vibes"','700 50px "Playfair Display"','400 40px Poppins','600 40px Poppins'].map(f=>document.fonts.load(f))).then(()=>viewer?draw():thumbs(),()=>{});
 </script>
 </body>
