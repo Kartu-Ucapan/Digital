@@ -66,6 +66,7 @@ body.viewer main{grid-template-columns:minmax(0,1fr);max-width:620px}body.viewer
   <button id="preview" type="button" style="margin-top:8px">Lihat tertutup, lalu ketuk kartunya</button>
   <label for="slug">Nama tautan pendek (opsional)</label><input id="slug" maxlength="40" placeholder="contoh: sahwahita-2027" autocapitalize="off">
   <label for="thumb">Gambar pratinjau WhatsApp (kosongkan untuk otomatis sesuai template)</label><input id="thumb" type="file" accept="image/*">
+  <button id="saveThumb" type="button" style="margin-top:8px">Unduh gambar pratinjau</button>
   <button id="short" type="button" style="margin-top:8px">Buat tautan pendek</button>
   <label for="file">Nama file di tautan (terisi otomatis setelah terunggah)</label>
   <input id="file" maxlength="60" placeholder="contoh: video-budi.mp4" autocapitalize="off">
@@ -579,8 +580,12 @@ async function kecilkan(file){
   c.getContext('2d').drawImage(b,0,0,c.width,c.height);
   return new Promise(r=>c.toBlob(r,'image/jpeg',0.8));
 }
+$('saveThumb').onclick=async()=>{
+  if(recording)return;
+  await saveFile(await potretTertutup(),'pratinjau-'+$('wrapStyle').value+'-'+S.cat+'.jpg');
+};
 $('short').onclick=async()=>{
-  if(!LINK_BASE)return say('Alamat Worker (LINK_BASE) belum diisi.');
+  if(!LINK_BASE)return say('Tautan pendek belum aktif karena alamat Worker belum dipasang. Sementara pakai "Salin tautan kartu".');
   if($('wa').disabled)return say('Tunggu unggahan foto/video selesai.');
   const slug=$('slug').value.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
   if(slug.length<3)return say('Nama tautan minimal 3 huruf atau angka.');
