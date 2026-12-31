@@ -60,10 +60,12 @@ body.viewer main{grid-template-columns:minmax(0,1fr);max-width:620px}body.viewer
   <label for="photo">Foto atau video (opsional, video maks. 60 detik)</label><input id="photo" type="file" accept="image/*,video/*">
   <button id="noPhoto" type="button" style="margin-top:8px" hidden>Hapus foto/video</button>
   <label for="wrapStyle">Model tertutup (dilihat penerima)</label>
-  <select id="wrapStyle"><option value="pita">Kado berpita</option><option value="amplop">Amplop terikat</option><option value="tirai">Tirai panggung</option></select>
+  <select id="wrapStyle"><option value="pita">Kado berpita</option><option value="amplop">Amplop terikat</option><option value="tirai">Tirai panggung</option><option value="kartu">Kartu lipat mewah</option></select>
+  <label for="wrapColor">Desain warna pembungkus</label>
+  <select id="wrapColor"><option value="">Ikuti warna kartu</option><option value="hitam">Hitam emas</option><option value="marun">Marun emas</option><option value="navy">Navy emas</option><option value="zamrud">Zamrud emas</option><option value="ungu">Ungu royal</option><option value="mawar">Rose gold</option><option value="gading">Gading emas</option><option value="perak">Biru perak</option></select>
   <button id="preview" type="button" style="margin-top:8px">Lihat tertutup, lalu ketuk kartunya</button>
   <label for="slug">Nama tautan pendek (opsional)</label><input id="slug" maxlength="40" placeholder="contoh: sahwahita-2027" autocapitalize="off">
-  <label for="thumb">Gambar pratinjau WhatsApp (opsional)</label><input id="thumb" type="file" accept="image/*">
+  <label for="thumb">Gambar pratinjau WhatsApp (kosongkan untuk otomatis sesuai template)</label><input id="thumb" type="file" accept="image/*">
   <button id="short" type="button" style="margin-top:8px">Buat tautan pendek</button>
   <label for="file">Nama file di tautan (terisi otomatis setelah terunggah)</label>
   <input id="file" maxlength="60" placeholder="contoh: video-budi.mp4" autocapitalize="off">
@@ -123,7 +125,7 @@ const COVERS={
 const key=()=>S.cat==='raya'?S.raya:S.cat;
 let closed=false,viewer=false,wrapP=null;
 let S={cover:0,cat:'baru',raya:'fitri',theme:'malam',seed:7},photo=null,video=null,videoUrl=null,audio=null,recording=false;
-const fields=['title','sub','to','msg','from','size','wrapStyle','file'];
+const fields=['title','sub','to','msg','from','size','wrapStyle','wrapColor','file'];
 const data=()=>S.cat==='raya'?(([title,sub,theme,msgs])=>({title,sub,theme,msgs}))(RAYA[S.raya]):CATS[S.cat];
 
 function applyCategory(){
@@ -326,8 +328,10 @@ function draw(){
   if(wrapP!==null&&!thumbing)bungkus(t,W,H,wrapP);
   if(!video)persist();
 }
+const WARNA={hitam:T('#0c0b0a','#2a2621','#e8c36a','#fff6dd'),marun:T('#3a0712','#7a1226','#f0cd7a','#fff3e2'),navy:T('#07122e','#17306a','#e9c977','#f4f7ff'),zamrud:T('#04261d','#0d5a44','#e6c877','#f1fff8'),ungu:T('#1d0836','#4b1d7d','#f2cf7e','#fbf3ff'),mawar:T('#f7dcd6','#e9b4ab','#9c5a4c','#4a241d'),gading:T('#fffaf0','#efe0bd','#a67c1e','#3b2d10'),perak:T('#0a1a33','#1f4e80','#dfe6ee','#ffffff')};
 // Bungkus penutup. p=0 tertutup rapat, p=1 terbuka
 function bungkus(t,W,H,p){
+  t=WARNA[$('wrapColor').value]||t;
   const st=$('wrapStyle').value,a=Math.min(1,p/.4),b=Math.max(0,(p-.4)/.6),e=b*b*(3-2*b),cx=W/2,cy=H*.46;
   const pg=(x1,x2)=>{const q=g.createLinearGradient(x1,0,x2,H);q.addColorStop(0,t.bg2);q.addColorStop(1,t.bg1);return q};
   g.save();
@@ -344,15 +348,29 @@ function bungkus(t,W,H,p){
       line(cx,0,cx,H,t.gold,8);g.restore();
     }
   }
+  // bingkai mewah untuk desain warna dan kartu lipat
+  if($('wrapColor').value||st==='kartu'){
+    g.globalAlpha=1-a;g.strokeStyle=t.gold;
+    for(const[m,w]of[[34,7],[52,2],[64,2]]){g.lineWidth=w;g.strokeRect(m,m,W-m*2,H-m*2)}
+    for(const[x,y,dx,dy]of[[64,64,1,1],[W-64,64,-1,1],[64,H-64,1,-1],[W-64,H-64,-1,-1]]){
+      for(const r of[60,95,130]){g.beginPath();g.moveTo(x+dx*r,y);g.quadraticCurveTo(x+dx*r*.15,y+dy*r*.15,x,y+dy*r);g.lineWidth=3;g.stroke()}
+      star(x+dx*48,y+dy*48,14,t.gold,4);
+    }
+    g.globalAlpha=1;
+  }
   // ikatan: lepas lebih dulu, baru bungkus terbuka
   g.globalAlpha=1-a;
   const off=a*260,rib=t.gold;
   g.fillStyle=rib;
   if(st==='pita'){g.fillRect(cx-38,-off*3,76,H);g.fillRect(off*5,cy-38,W,76)}
   else if(st==='amplop'){line(0,cy+off,W,cy+off,rib,12);line(cx+off,0,cx+off,H,rib,12)}
-  else g.fillRect(0,cy-25+off,W,50);
+  else if(st==='tirai')g.fillRect(0,cy-25+off,W,50);
   g.save();g.translate(cx,cy+off);g.scale(1+a*.4,1+a*.4);
-  if(st==='amplop'){circle(0,0,92,rib);circle(0,0,74,t.bg1);star(0,0,46,rib)}
+  if(st==='kartu'){
+    for(const[r,c]of[[175,rib],[160,t.bg1],[145,rib],[138,t.bg2]])circle(0,0,r,c);
+    for(let i=0;i<28;i++){const q=i*Math.PI/14;circle(Math.cos(q)*195,Math.sin(q)*195,7,rib)}
+    star(0,0,95,rib,8);star(0,0,45,t.bg1);
+  }else if(st==='amplop'){circle(0,0,92,rib);circle(0,0,74,t.bg1);star(0,0,46,rib)}
   else{
     for(const d of[-1,1]){
       poly([[0,0],[d*70,190],[d*105,155],[d*150,170],[d*25,-5]],rib);
@@ -525,6 +543,7 @@ function cardLink(){
   if($('size').value!=='1350')p.set('ukuran',$('size').value);
   if(S.seed!==7)p.set('hias',S.seed);
   if($('wrapStyle').value!=='pita')p.set('tutup',$('wrapStyle').value);
+  if($('wrapColor').value)p.set('gaya',$('wrapColor').value);
   if(okFile($('file').value.trim()))p.set('media',$('file').value.trim());
   return SITE+'#'+p;
 }
@@ -538,7 +557,8 @@ function readLink(){
   S.theme=Object.hasOwn(THEMES,p.get('warna'))?p.get('warna'):d.theme;
   $('size').value=['1080','1920'].includes(p.get('ukuran'))?p.get('ukuran'):'1350';
   S.seed=Math.min(500,Math.max(1,parseInt(p.get('hias'))||7));
-  $('wrapStyle').value=['amplop','tirai'].includes(p.get('tutup'))?p.get('tutup'):'pita';
+  $('wrapStyle').value=['amplop','tirai','kartu'].includes(p.get('tutup'))?p.get('tutup'):'pita';
+  $('wrapColor').value=Object.hasOwn(WARNA,p.get('gaya'))?p.get('gaya'):'';
   $('file').value=p.get('media')||'';
   return true;
 }
@@ -546,6 +566,13 @@ const mediaNote=()=>{const n=$('file').value.trim();return n?(n.startsWith('sb-'
 // Isi dengan alamat Cloudflare Worker, diakhiri garis miring
 const LINK_BASE='';
 let pendek;
+function potretTertutup(){
+  const s=$('size'),lama=s.value,w=wrapP,o=new Option('1440','1440');
+  s.add(o);s.value='1440';wrapP=0;draw();
+  const hasil=new Promise(r=>cv.toBlob(r,'image/png'));
+  o.remove();s.value=lama;wrapP=w;draw();
+  return hasil.then(kecilkan);
+}
 async function kecilkan(file){
   const b=await createImageBitmap(file),k=Math.min(1,1200/Math.max(b.width,b.height)),c=document.createElement('canvas');
   c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);
@@ -561,9 +588,10 @@ $('short').onclick=async()=>{
   $('short').disabled=true;say('Membuat tautan...');
   try{
     let gambar=null;
-    if(f){
+    {
+      const isi=f?await kecilkan(f):await potretTertutup();
       gambar='sb-'+Date.now()+'-pratinjau.jpg';
-      const r=await fetch(base+'/storage/v1/object/kartu/'+gambar,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'image/jpeg'},body:await kecilkan(f)});
+      const r=await fetch(base+'/storage/v1/object/kartu/'+gambar,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'image/jpeg'},body:isi});
       if(!r.ok)throw new Error('gambar gagal diunggah');
     }
     const r=await fetch(base+'/rest/v1/tautan',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({slug,gambar,hash:asal.split('#')[1],judul:invite().replace(/:$/,'').slice(0,100)})});
@@ -580,6 +608,7 @@ $('wa').onclick=()=>{const u=showLink();say(mediaNote());window.open('https://wa
 if(navigator.share){$('share').hidden=false;$('share').onclick=()=>navigator.share({title:$('title').value,text:invite(),url:showLink()}).catch(()=>{})}
 $('open').onclick=bukaBungkus;
 $('card').onclick=()=>{if(viewer&&video&&wrapP===null){video.muted=false;video.play()}else bukaBungkus()};
+for(const i of['wrapStyle','wrapColor'])$(i).addEventListener('change',()=>{wrapP=0;draw()});
 $('preview').onclick=()=>{wrapP=0;draw();$('card').scrollIntoView({behavior:'smooth',block:'center'})};
 const okFile=n=>/^[\w-]+(\.[\w-]+)*\.(jpe?g|png|webp|mp4|webm)$/i.test(n);
 function loadMedia(n){
