@@ -565,7 +565,7 @@ function readLink(){
 }
 const mediaNote=()=>{const n=$('file').value.trim();return n?(n.startsWith('sb-')?'':okFile(n)?' Pastikan '+n+' sudah diunggah ke GitHub.':' Nama file tidak boleh berspasi, dan harus jpg, png, webp, mp4, atau webm.'):photo||video?' Foto/video belum ikut: isi kolom nama file di GitHub.':''};
 // Isi dengan alamat Cloudflare Worker, diakhiri garis miring
-const LINK_BASE='';
+const LINK_BASE='https://kartu.aakballpool.workers.dev/';
 let pendek;
 function potretTertutup(){
   const s=$('size'),lama=s.value,w=wrapP,o=new Option('1440','1440');
