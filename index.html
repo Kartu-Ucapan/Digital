@@ -62,6 +62,9 @@ body.viewer main{grid-template-columns:minmax(0,1fr);max-width:620px}body.viewer
   <label for="wrapStyle">Model tertutup (dilihat penerima)</label>
   <select id="wrapStyle"><option value="pita">Kado berpita</option><option value="amplop">Amplop terikat</option><option value="tirai">Tirai panggung</option></select>
   <button id="preview" type="button" style="margin-top:8px">Lihat tertutup, lalu ketuk kartunya</button>
+  <label for="slug">Nama tautan pendek (opsional)</label><input id="slug" maxlength="40" placeholder="contoh: sahwahita-2027" autocapitalize="off">
+  <label for="thumb">Gambar pratinjau WhatsApp (opsional)</label><input id="thumb" type="file" accept="image/*">
+  <button id="short" type="button" style="margin-top:8px">Buat tautan pendek</button>
   <label for="file">Nama file di tautan (terisi otomatis setelah terunggah)</label>
   <input id="file" maxlength="60" placeholder="contoh: video-budi.mp4" autocapitalize="off">
 </section>
@@ -540,7 +543,37 @@ function readLink(){
   return true;
 }
 const mediaNote=()=>{const n=$('file').value.trim();return n?(n.startsWith('sb-')?'':okFile(n)?' Pastikan '+n+' sudah diunggah ke GitHub.':' Nama file tidak boleh berspasi, dan harus jpg, png, webp, mp4, atau webm.'):photo||video?' Foto/video belum ikut: isi kolom nama file di GitHub.':''};
-function showLink(){const u=cardLink();$('linkBox').value=u;$('linkBox').hidden=false;return u}
+// Isi dengan alamat Cloudflare Worker, diakhiri garis miring
+const LINK_BASE='';
+let pendek;
+async function kecilkan(file){
+  const b=await createImageBitmap(file),k=Math.min(1,1200/Math.max(b.width,b.height)),c=document.createElement('canvas');
+  c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);
+  c.getContext('2d').drawImage(b,0,0,c.width,c.height);
+  return new Promise(r=>c.toBlob(r,'image/jpeg',0.8));
+}
+$('short').onclick=async()=>{
+  if(!LINK_BASE)return say('Alamat Worker (LINK_BASE) belum diisi.');
+  if($('wa').disabled)return say('Tunggu unggahan foto/video selesai.');
+  const slug=$('slug').value.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+  if(slug.length<3)return say('Nama tautan minimal 3 huruf atau angka.');
+  const asal=cardLink(),base=SB_URL.replace(/\/+$/,''),f=$('thumb').files[0];
+  $('short').disabled=true;say('Membuat tautan...');
+  try{
+    let gambar=null;
+    if(f){
+      gambar='sb-'+Date.now()+'-pratinjau.jpg';
+      const r=await fetch(base+'/storage/v1/object/kartu/'+gambar,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'image/jpeg'},body:await kecilkan(f)});
+      if(!r.ok)throw new Error('gambar gagal diunggah');
+    }
+    const r=await fetch(base+'/rest/v1/tautan',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({slug,gambar,hash:asal.split('#')[1],judul:invite().replace(/:$/,'').slice(0,100)})});
+    if(r.status===409)throw new Error('nama itu sudah dipakai, pilih nama lain');
+    if(!r.ok)throw new Error((await r.text()).slice(0,120));
+    pendek={asal,url:LINK_BASE+slug};showLink();say('Tautan pendek siap. Tekan Kirim ke WhatsApp.');
+  }catch(e){say('Gagal: '+e.message)}
+  $('short').disabled=false;
+};
+function showLink(){const a=cardLink(),u=pendek&&pendek.asal===a?pendek.url:a;$('linkBox').value=u;$('linkBox').hidden=false;return u}
 const invite=()=>($('to').value?$('to').value+', ada':'Ada')+' kartu '+$('title').value+' untukmu:';
 $('copyLink').onclick=async()=>{const u=showLink();try{await navigator.clipboard.writeText(u);say('Tautan disalin.'+mediaNote())}catch(e){$('linkBox').select();say('Salin tautan dari kotak di atas.'+mediaNote())}};
 $('wa').onclick=()=>{const u=showLink();say(mediaNote());window.open('https://wa.me/?text='+encodeURIComponent(invite()+'\n'+u),'_blank','noopener')};
